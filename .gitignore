@@ -1,0 +1,10 @@
+.env
+.env.production
+__pycache__/
+*.pyc
+output/
+*.log
+node_modules/
+dist/
+marketing-platform/frontend/node_modules/
+marketing-platform/frontend/dist/

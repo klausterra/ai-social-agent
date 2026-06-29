@@ -1,0 +1,362 @@
+{
+  "name": "AI Social Media - Instagram + LinkedIn",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-social-post",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook do Cowork",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "ai-social-post"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "check-fields",
+              "leftValue": "={{ $json.body.instagram_text }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "validate-input",
+      "name": "Validar dados recebidos",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.body.image_url }}",
+        "options": {}
+      },
+      "id": "download-image",
+      "name": "Baixar Imagem",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 200],
+      "notes": "Baixa a imagem gerada pelo Claude/Hugging Face"
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v19.0/{{ $env.INSTAGRAM_ACCOUNT_ID }}/media",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "body": {
+          "image_url": "={{ $('Webhook do Cowork').item.json.body.image_url }}",
+          "caption": "={{ $('Webhook do Cowork').item.json.body.instagram_text }}",
+          "access_token": "={{ $env.INSTAGRAM_ACCESS_TOKEN }}"
+        },
+        "options": {}
+      },
+      "id": "instagram-upload",
+      "name": "Instagram - Upload mídia",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [900, 160],
+      "notes": "Etapa 1: faz upload da imagem e cria container"
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.facebook.com/v19.0/{{ $env.INSTAGRAM_ACCOUNT_ID }}/media_publish",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "body": {
+          "creation_id": "={{ $json.id }}",
+          "access_token": "={{ $env.INSTAGRAM_ACCESS_TOKEN }}"
+        },
+        "options": {}
+      },
+      "id": "instagram-publish",
+      "name": "Instagram - Publicar post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1120, 160],
+      "notes": "Etapa 2: publica o container criado"
+    },
+    {
+      "parameters": {
+        "url": "https://api.linkedin.com/v2/ugcPosts",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.LINKEDIN_ACCESS_TOKEN }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-Restli-Protocol-Version",
+              "value": "2.0.0"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "body": {
+          "author": "=urn:li:person:{{ $env.LINKEDIN_PERSON_ID }}",
+          "lifecycleState": "PUBLISHED",
+          "specificContent": {
+            "com.linkedin.ugc.ShareContent": {
+              "shareCommentary": {
+                "text": "={{ $('Webhook do Cowork').item.json.body.linkedin_text }}"
+              },
+              "shareMediaCategory": "ARTICLE",
+              "media": [
+                {
+                  "status": "READY",
+                  "description": {
+                    "text": "={{ $('Webhook do Cowork').item.json.body.news_summary }}"
+                  },
+                  "originalUrl": "={{ $('Webhook do Cowork').item.json.body.source_url }}",
+                  "title": {
+                    "text": "={{ $('Webhook do Cowork').item.json.body.news_title }}"
+                  }
+                }
+              ]
+            }
+          },
+          "visibility": {
+            "com.linkedin.ugc.MemberNetworkVisibility": "PUBLIC"
+          }
+        },
+        "options": {}
+      },
+      "id": "linkedin-post",
+      "name": "LinkedIn - Publicar post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [900, 380],
+      "notes": "Posta texto + link da notícia no LinkedIn"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"success\": true,\n  \"instagram_post_id\": \"{{ $('Instagram - Publicar post').item.json.id }}\",\n  \"linkedin_post_id\": \"{{ $('LinkedIn - Publicar post').item.json.id }}\",\n  \"timestamp\": \"{{ $now }}\"\n}",
+        "options": {}
+      },
+      "id": "respond-success",
+      "name": "Resposta - Sucesso",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1340, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"success\": false,\n  \"error\": \"Dados incompletos recebidos\"\n}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "respond-error",
+      "name": "Resposta - Erro",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [680, 440]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Posts",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Data": "={{ $now.toFormat('dd/MM/yyyy HH:mm') }}",
+            "Novidade 1": "={{ $('Webhook do Cowork').item.json.body.news[0].title }}",
+            "Novidade 2": "={{ $('Webhook do Cowork').item.json.body.news[1].title }}",
+            "Novidade 3": "={{ $('Webhook do Cowork').item.json.body.news[2].title }}",
+            "Instagram": "={{ $('Webhook do Cowork').item.json.body.instagram_text }}",
+            "LinkedIn": "={{ $('Webhook do Cowork').item.json.body.linkedin_text }}",
+            "Imagem URL": "={{ $('Webhook do Cowork').item.json.body.image_url }}",
+            "Status Instagram": "={{ $('Instagram - Publicar post').item.json.id ? 'Publicado' : 'Erro' }}",
+            "Status LinkedIn": "={{ $('LinkedIn - Publicar post').item.json.id ? 'Publicado' : 'Erro' }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "log-google-sheets",
+      "name": "Log no Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1120, 380],
+      "notes": "Salva histórico de todos os posts"
+    }
+  ],
+  "connections": {
+    "Webhook do Cowork": {
+      "main": [
+        [
+          {
+            "node": "Validar dados recebidos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar dados recebidos": {
+      "main": [
+        [
+          {
+            "node": "Baixar Imagem",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resposta - Erro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Baixar Imagem": {
+      "main": [
+        [
+          {
+            "node": "Instagram - Upload mídia",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "LinkedIn - Publicar post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instagram - Upload mídia": {
+      "main": [
+        [
+          {
+            "node": "Instagram - Publicar post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Instagram - Publicar post": {
+      "main": [
+        [
+          {
+            "node": "Log no Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LinkedIn - Publicar post": {
+      "main": [
+        [
+          {
+            "node": "Log no Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log no Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Resposta - Sucesso",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "createdAt": "2026-06-28T00:00:00.000Z",
+      "updatedAt": "2026-06-28T00:00:00.000Z",
+      "id": "ai-social",
+      "name": "AI Social Media"
+    }
+  ],
+  "meta": {
+    "instanceId": "your-n8n-instance"
+  },
+  "_meta": {
+    "instructions": {
+      "variaveis_de_ambiente": {
+        "INSTAGRAM_ACCOUNT_ID": "ID da sua conta business no Instagram (Meta for Developers)",
+        "INSTAGRAM_ACCESS_TOKEN": "Token de acesso longo (Meta Graph API)",
+        "LINKEDIN_ACCESS_TOKEN": "Token OAuth 2.0 do LinkedIn Developer App",
+        "LINKEDIN_PERSON_ID": "Seu ID de pessoa no LinkedIn (ex: ABC123)",
+        "GOOGLE_SHEET_ID": "ID da planilha Google Sheets para log (opcional)"
+      },
+      "como_importar": [
+        "1. No N8N, clique em '+' para criar novo workflow",
+        "2. Clique nos 3 pontinhos (...) no canto superior direito",
+        "3. Selecione 'Import from file'",
+        "4. Selecione este arquivo JSON",
+        "5. Configure as variáveis de ambiente em Settings > Environment Variables",
+        "6. Ative o workflow e copie a URL do webhook"
+      ],
+      "url_do_webhook": "Após ativar, será algo como: https://seu-n8n.com/webhook/ai-social-post"
+    }
+  }
+}
