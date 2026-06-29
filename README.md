@@ -1,6 +1,5 @@
-# AI Social Agent — Hipercube
+> **Repositorio canonico:** use [hipercube-marketing](https://github.com/klausterra/hipercube-marketing) (`C:\Cursor\hipercube-marketing`). Este repo (`ai-social-agent`) permanece como espelho legado; novos commits devem ir para `hipercube-marketing`.
 
-Automação de posts sobre IA para **@hipercubebr** (Instagram) e LinkedIn, migrada do Cowork para o Cursor.
 
 ## Arquitetura
 
@@ -30,7 +29,7 @@ No servidor (LXC 162), os paths de produção **não mudam**: `/opt/ai-social-ag
 ## Setup rápido
 
 ```powershell
-cd C:\Cursor\ai-social-agent
+cd C:\Cursor\hipercube-marketing
 copy .env.example .env   # se ainda não existir
 pip install -r requirements.txt
 cd scripts
